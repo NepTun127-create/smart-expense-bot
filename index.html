@@ -1,119 +1,136 @@
-/* Картки секцій */
-    .section {
-        background: #ffffff;
-        border: 1px solid #e2e8f0;
-        border-radius: 12px;
-        padding: 24px;
-        margin-top: 24px;
-        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
-    }
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Дизайн-система та Мапа сайту</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background-color: #f8fafc;
+            color: #1e293b;
+            max-width: 800px;
+            margin: 40px auto;
+            padding: 0 20px;
+            line-height: 1.5;
+        }
+        h1 { font-size: 32px; font-weight: 700; margin-bottom: 8px; }
+        h2 { font-size: 24px; font-weight: 700; margin-top: 0; border-bottom: 1px solid #e2e8f0; padding-bottom: 10px; }
+        h3 { font-size: 18px; margin-top: 20px; margin-bottom: 10px; }
+        
+        .section {
+            background: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 12px;
+            padding: 24px;
+            margin-top: 24px;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+        }
 
-    /* Список мапи сайту */
-    .sitemap-list {
-        list-style: none;
-        padding: 0;
-        margin: 0;
-    }
-    .sitemap-list li {
-        margin-bottom: 8px;
-    }
-    .sitemap-list a {
-        color: #4f46e5;
-        text-decoration: none;
-        font-weight: 500;
-    }
-    .sitemap-list a:hover {
-        text-decoration: underline;
-    }
+        .sitemap-list {
+            list-style: none;
+            padding: 0;
+            margin: 0;
+        }
+        .sitemap-list li {
+            margin-bottom: 8px;
+        }
+        .sitemap-list a {
+            color: #4f46e5;
+            text-decoration: none;
+            font-weight: 500;
+        }
+        .sitemap-list a:hover {
+            text-decoration: underline;
+        }
 
-    /* Квадрати кольорів */
-    .palette-grid {
-        display: flex;
-        gap: 16px;
-        flex-wrap: wrap;
-    }
-    .color-box {
-        width: 120px;
-        height: 80px;
-        border-radius: 8px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-weight: 600;
-        font-size: 14px;
-        color: #ffffff;
-    }
+        .palette-grid {
+            display: flex;
+            gap: 16px;
+            flex-wrap: wrap;
+        }
+        .color-box {
+            width: 120px;
+            height: 80px;
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 600;
+            font-size: 14px;
+            color: #ffffff;
+        }
 
-    /* Кнопки */
-    .btn {
-        background-color: #4f46e5;
-        color: #ffffff;
-        border: none;
-        padding: 10px 20px;
-        border-radius: 8px;
-        font-size: 16px;
-        font-weight: 500;
-        cursor: pointer;
-        margin-right: 8px;
-    }
-    .btn:hover {
-        opacity: 0.9;
-    }
+        .btn {
+            background-color: #4f46e5;
+            color: #ffffff;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: 500;
+            cursor: pointer;
+            margin-right: 8px;
+        }
+        .btn:hover {
+            opacity: 0.9;
+        }
 
-    /* Поле вводу */
-    .input-field {
-        width: 100%;
-        max-width: 300px;
-        padding: 10px 14px;
-        border: 1px solid #cbd5e1;
-        border-radius: 8px;
-        font-size: 16px;
-        box-sizing: border-box;
-    }
-    .input-field:focus {
-        outline: none;
-        border-color: #4f46e5;
-    }
-</style>
+        .input-field {
+            width: 100%;
+            max-width: 300px;
+            padding: 10px 14px;
+            border: 1px solid #cbd5e1;
+            border-radius: 8px;
+            font-size: 16px;
+            box-sizing: border-box;
+        }
+        .input-field:focus {
+            outline: none;
+            border-color: #4f46e5;
+        }
+    </style>
+</head>
+<body>
 
-<h1>Дизайн-система (UI Kit) та Мапа сайту (Sitemap)</h1>[span_0](start_span)[span_0](end_span)
-<p>Цей документ містить архітектуру сторінок та стандартизовані компоненти для стартапу.</p>[span_1](start_span)[span_1](end_span)
+    <h1>Дизайн-система (UI Kit) та Мапа сайту (Sitemap)</h1>
+    <p>Цей документ містить архітектуру сторінок та стандартизовані компоненти для стартапу.</p>
 
-<!-- SITEMAP SECTION -->
-<div class="section">[span_2](start_span)[span_2](end_span)
-    <h2>🗺️ Sitemap (Мапа сайту)</h2>[span_3](start_span)[span_3](end_span)
-    <ul class="sitemap-list">[span_4](start_span)[span_4](end_span)
-        <li><a href="index.html">Головна сторінка / UI Kit</a></li>[span_5](start_span)[span_5](end_span)
-        <li><a href="login.html">Сторінка авторизації (Login)</a></li>[span_6](start_span)[span_6](end_span)
-        <li><a href="dashboard.html">Особистий кабінет (Dashboard)</a></li>[span_7](start_span)[span_7](end_span)
-    </ul>[span_8](start_span)[span_8](end_span)
-</div>
-
-<!-- UI KIT: COLORS -->
-<div class="section">[span_9](start_span)[span_9](end_span)
-    <h2>🎨 Кольорова палітра (Color Palette)</h2>[span_10](start_span)[span_10](end_span)
-    <div class="palette-grid">
-        <div class="color-box" style="background-color: #4f46e5;">Primary</div>[span_11](start_span)[span_11](end_span)
-        <div class="color-box" style="background-color: #1e293b; color: #fff;">Text</div>[span_12](start_span)[span_12](end_span)
-        <div class="color-box" style="background-color: #f8fafc; color: #000; border: 1px solid #ccc;">Background</div>[span_13](start_span)[span_13](end_span)
+    <div class="section">
+        <h2>🗺️ Sitemap (Мапа сайту)</h2>
+        <ul class="sitemap-list">
+            <li><a href="index.html">Головна сторінка / UI Kit</a></li>
+            <li><a href="login.html">Сторінка авторизації (Login)</a></li>
+            <li><a href="dashboard.html">Особистий кабінет (Dashboard)</a></li>
+        </ul>
     </div>
-</div>
 
-<!-- UI KIT: TYPOGRAPHY -->
-<div class="section">[span_14](start_span)[span_14](end_span)
-    <h2>✍️ Типографіка (Typography)</h2>[span_15](start_span)[span_15](end_span)
-    <h1>Заголовок H1 (32px, Bold)</h1>[span_16](start_span)[span_16](end_span)
-    <h2>Заголовок H2 (24px, Bold)</h2>[span_17](start_span)[span_17](end_span)
-    <p style="font-size: 16px;">Звичайний текст (16px) — використовується для основного контенту інтерфейсу бота та вебсторінок.</p>[span_18](start_span)[span_18](end_span)
-</div>
+    <div class="section">
+        <h2>🎨 Кольорова палітра (Color Palette)</h2>
+        <div class="palette-grid">
+            <div class="color-box" style="background-color: #4f46e5;">Primary</div>
+            <div class="color-box" style="background-color: #1e293b; color: #fff;">Text</div>
+            <div class="color-box" style="background-color: #f8fafc; color: #000; border: 1px solid #ccc;">Background</div>
+        </div>
+    </div>
 
-<!-- UI KIT: COMPONENTS -->
-<div class="section">[span_19](start_span)[span_19](end_span)
-    <h2>🧩 Компоненти (Components)</h2>[span_20](start_span)[span_20](end_span)
-    
-    <h3>Кнопки (Buttons)</h3>[span_21](start_span)[span_21](end_span)
-    <button class="btn">Основна кнопка</button>[span_22](start_span)[span_22](end_span)
-    <button class="btn" style="background-color: #64748b;">Другорядна</button>[span_23](start_span)[span_23](end_span)
-    <h3>Форми / Інпути (Inputs)</h3>[span_24](start_span)[span_24](end_span)
-    <p><input type="text" class="input-field" placeholder="Введіть суму витрат..."></p>[span_25](start_span)[span_25](end_span)
-</div>
+    <div class="section">
+        <h2>✍️ Типографіка (Typography)</h2>
+        <h1>Заголовок H1 (32px, Bold)</h1>
+        <h2>Заголовок H2 (24px, Bold)</h2>
+        <p style="font-size: 16px;">Звичайний текст (16px) — використовується для основного контенту інтерфейсу бота та вебсторінок.</p>
+    </div>
+
+    <div class="section">
+        <h2>🧩 Компоненти (Components)</h2>
+        
+        <h3>Кнопки (Buttons)</h3>
+        <button class="btn">Основна кнопка</button>
+        <button class="btn" style="background-color: #64748b;">Другорядна</button>
+
+        <h3>Форми / Інпути (Inputs)</h3>
+        <p><input type="text" class="input-field" placeholder="Введіть суму витрат..."></p>
+    </div>
+
+</body>
+</html>
