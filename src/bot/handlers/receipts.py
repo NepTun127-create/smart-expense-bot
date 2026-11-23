@@ -1,4 +1,4 @@
-"""Обробники завантаження фото та PDF чеків і вибору категорії."""
+"""Обробники завантаження фото/PDF чеків, вибору категорії та збереження."""
 
 from decimal import Decimal
 from typing import Any
@@ -13,50 +13,41 @@ from src.bot.keyboards.inline import category_keyboard
 from src.db.models.user import ensure_user_exists
 from src.services.expense_service import ExpenseService
 from src.services.ocr_service import OcrService
-from src.utils.helpers import parse_amount
+from src.utils.helpers import normalize_category, validate_manual_amount
 
 receipts_router = Router(name="receipts")
 
-# Допустимі MIME-типи PDF-документів.
 _PDF_TYPES = {"application/pdf"}
 
 
 class ReceiptFSM(StatesGroup):
-    """Стани обробки чека.
-
-    - ``waiting_for_manual_amount``: очікування ручного введення суми
-      (коли OCR не зміг визначити суму).
-    - ``waiting_for_category``: очікування вибору категорії витрати.
-    """
+    """Стани обробки чека."""
 
     waiting_for_category = State()
     waiting_for_manual_amount = State()
+    waiting_for_confirm = State()
 
 
 @receipts_router.message(F.text == "🧾 Додати чек")
 async def handle_add_receipt_prompt(message: Message) -> None:
-    """Підказує користувачу надіслати чек у відповідь на кнопку меню.
-
-    Args:
-        message: Вхідне повідомлення з текстом кнопки.
-    """
+    """Підказує надіслати чек у відповідь на кнопку меню."""
     await message.answer(
         "Будь ласка, надішліть фотографію чека або PDF-квитанцію у цей чат."
     )
+
+
+@receipts_router.message(F.text == "❌ Скасувати")
+async def handle_cancel(message: Message, state: FSMContext) -> None:
+    """Скасовує поточну дію та скидає FSM-стан."""
+    await state.clear()
+    await message.answer("Дію скасовано.")
 
 
 @receipts_router.message(F.photo)
 async def handle_photo_receipt(
     message: Message, state: FSMContext, bot: Bot, session: AsyncSession
 ) -> None:
-    """Обробляє надіслану фотографію чека.
-
-    Args:
-        message: Вхідне повідомлення з фотографією.
-        state: Контекст FSM для збереження проміжних даних.
-        bot: Екземпляр бота для завантаження файлу.
-        session: Асинхронна сесія БД, інжектована middleware.
-    """
+    """Обробляє надіслану фотографію чека."""
     if message.from_user is not None:
         await ensure_user_exists(
             session,
@@ -86,14 +77,7 @@ async def handle_photo_receipt(
 async def handle_document_receipt(
     message: Message, state: FSMContext, bot: Bot, session: AsyncSession
 ) -> None:
-    """Обробляє надісланий PDF-документ чека.
-
-    Args:
-        message: Вхідне повідомлення з PDF-документом.
-        state: Контекст FSM для збереження проміжних даних.
-        bot: Екземпляр бота для завантаження файлу.
-        session: Асинхронна сесія БД, інжектована middleware.
-    """
+    """Обробляє надісланий PDF-документ чека."""
     if message.from_user is not None:
         await ensure_user_exists(
             session,
@@ -134,20 +118,10 @@ async def _store_parsed_receipt(
     file_id: str,
     file_name: str | None,
 ) -> None:
-    """Зберігає розпізнані дані чека та визначає наступний FSM-стан.
+    """Зберігає проміжні дані та визначає наступний FSM-стан.
 
-    Якщо суму не вдалося визначити (``amount <= 0``), переводить користувача
-    у стан ручного введення суми; інакше показує розпізнані деталі та
-    запитує вибір категорії.
-
-    Args:
-        state: Контекст FSM.
-        message: Повідомлення, на яке відповідаємо.
-        amount: Розпізнана сума.
-        merchant: Назва магазину.
-        category: Запропонована категорія.
-        file_id: Ідентифікатор файлу в Telegram.
-        file_name: Ім'я файлу (для PDF) або ``None``.
+    Якщо суму не вдалося розпізнати — переводить у ручне введення; інакше
+    показує розпізнані дані та пропонує підтвердити чи змінити їх.
     """
     await state.update_data(
         amount=amount,
@@ -165,79 +139,109 @@ async def _store_parsed_receipt(
         )
         return
 
-    await state.set_state(ReceiptFSM.waiting_for_category)
+    await state.set_state(ReceiptFSM.waiting_for_confirm)
     await message.answer(
-        f"🔍 Розпізнано чек:\n"
+        f"🔍 Розпізнано:\n"
         f"• 💰 Сума: {amount:.2f} грн\n"
-        f"• 🏪 Магазин: {merchant or 'Не вказано'}\n\n"
-        "Оберіть підтвердження або змініть категорію:",
+        f"• 🏪 Магазин: {merchant or 'Не вказано'}\n"
+        f"• 🗂 Категорія: {category or 'Не визначено'}\n\n"
+        "Оберіть категорію для збереження або змініть суму:",
         reply_markup=category_keyboard(),
     )
 
 
 @receipts_router.message(ReceiptFSM.waiting_for_manual_amount)
 async def handle_manual_amount(message: Message, state: FSMContext) -> None:
-    """Обробляє ручне введення суми після невдалого OCR.
+    """Обробляє ручне введення суми після невдалого OCR або зміни суми."""
+    validation = validate_manual_amount(message.text or "")
 
-    Args:
-        message: Повідомлення з введеною користувачем сумою.
-        state: Контекст FSM з проміжними даними чека.
-    """
-    amount: Decimal | None = parse_amount(message.text or "")
-
-    if amount is None or amount <= Decimal("0.00"):
+    if not validation.is_valid:
         await message.answer(
-            "⚠️ Некоректна сума. Введіть число (наприклад, 150 або 150.50):"
+            f"⚠️ {validation.error}\nВведіть число (наприклад, 150 або 150.50):"
         )
         return
 
-    await state.update_data(amount=amount)
-    await state.set_state(ReceiptFSM.waiting_for_category)
-
+    await state.update_data(amount=validation.amount)
+    await state.set_state(ReceiptFSM.waiting_for_confirm)
     await message.answer(
-        f"Сума: {amount:.2f} грн. Тепер оберіть категорію витрати:",
+        f"Сума: {validation.amount:.2f} грн. Оберіть категорію витрати:",
         reply_markup=category_keyboard(),
     )
 
 
-@receipts_router.callback_query(
-    F.data.startswith("category:"),
-    ReceiptFSM.waiting_for_category,
-)
+@receipts_router.callback_query(F.data == "confirm:change")
+async def handle_change_amount(
+    callback: CallbackQuery, state: FSMContext
+) -> None:
+    """Переводить користувача у ручне введення суми (зміна розпізнаної)."""
+    await callback.answer()
+    await state.set_state(ReceiptFSM.waiting_for_manual_amount)
+    if callback.message is not None:
+        await callback.message.edit_text(
+            "Введіть нову суму покупки (наприклад: 250.50):"
+        )
+
+
+@receipts_router.callback_query(F.data == "confirm:cancel")
+async def handle_confirm_cancel(
+    callback: CallbackQuery, state: FSMContext
+) -> None:
+    """Скасовує збереження чека та скидає стан."""
+    await callback.answer()
+    await state.clear()
+    if callback.message is not None:
+        await callback.message.edit_text("Дію скасовано.")
+
+
+@receipts_router.callback_query(F.data.startswith("category:"))
 async def handle_category_selection(
     callback: CallbackQuery,
     state: FSMContext,
     session: AsyncSession,
 ) -> None:
-    """Обробляє вибір категорії та зберігає витрату до БД.
+    """Обробляє вибір категорії та зберігає витрату (ідемпотентно).
 
-    Args:
-        callback: Вхідний callback-запит із обраною категорією.
-        state: Контекст FSM з проміжними даними чека.
-        session: Асинхронна сесія БД, інжектована middleware.
+    Порядок для захисту від подвійного кліку:
+      1) ``callback.answer()`` — миттєва відповідь Telegram;
+      2) перевірка стану — якщо вже не ``waiting_for_confirm``, ігноруємо;
+      3) читання даних і скидання стану *до* запису в БД.
     """
-    category: str = callback.data.split(":", maxsplit=1)[1]
+    await callback.answer()
+
+    current = await state.get_state()
+    if current != ReceiptFSM.waiting_for_confirm:
+        return  # дубль кліку або застарілий callback
+
+    raw_category: str = callback.data.split(":", maxsplit=1)[1]
+    category: str = normalize_category(raw_category) or raw_category
 
     data: dict[str, Any] = await state.get_data()
-    amount: Decimal = data["amount"]
+    amount: Decimal = data.get("amount", Decimal("0.00"))
     merchant: str | None = data.get("merchant")
-    file_id: str = data["file_id"]
+    file_id: str = data.get("file_id", "")
     file_name: str | None = data.get("file_name")
 
-    await ExpenseService.create_expense(
-        session,
-        user_id=callback.from_user.id,
-        file_id=file_id,
-        amount=amount,
-        category=category,
-        description=merchant,
-        file_name=file_name,
-    )
-
+    # Скидаємо стан *до* запису в БД, щоб повторний клік не створив дублікат.
     await state.clear()
+
+    try:
+        await ExpenseService.create_expense(
+            session,
+            user_id=callback.from_user.id,
+            file_id=file_id,
+            amount=amount,
+            category=category,
+            description=merchant,
+            file_name=file_name,
+        )
+    except Exception as exc:  # noqa: BLE001
+        if callback.message is not None:
+            await callback.message.edit_text(
+                "⚠️ Не вдалося зберегти витрату. Спробуйте ще раз."
+            )
+        return
 
     if callback.message is not None:
         await callback.message.edit_text(
             f"✅ Збережено: {amount:.2f} грн (Категорія: {category})"
         )
-    await callback.answer()
