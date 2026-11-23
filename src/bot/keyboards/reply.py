@@ -4,14 +4,10 @@ from aiogram.types import KeyboardButton, ReplyKeyboardMarkup
 
 
 def main_menu_keyboard() -> ReplyKeyboardMarkup:
-    """Створює головне reply-меню з основними діями.
-
-    Returns:
-        ReplyKeyboardMarkup: Клавіатура з кнопками «Додати чек» та «Статистика».
-    """
+    """Головне reply-меню: додати чек, статистика, останні витрати, скасувати."""
     buttons: list[list[KeyboardButton]] = [
-        [KeyboardButton(text="🧾 Додати чек")],
-        [KeyboardButton(text="📊 Статистика")],
+        [KeyboardButton(text="🧾 Додати чек"), KeyboardButton(text="📊 Статистика")],
+        [KeyboardButton(text="🕓 Останні витрати"), KeyboardButton(text="❌ Скасувати")],
     ]
     return ReplyKeyboardMarkup(
         keyboard=buttons,
