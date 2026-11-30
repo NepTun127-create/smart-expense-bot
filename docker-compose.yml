@@ -22,5 +22,20 @@ services:
       timeout: 5s
       retries: 5
 
+  bot:
+    build: .
+    container_name: smart-expense-bot
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file:
+      - .env
+    environment:
+      # Усередині мережі Compose бот звертається до БД за ім'ям сервісу
+      # ``postgres``, а не ``localhost``.
+      DB_URL: postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-smart_expense}
+    # Бот не публікує портів: він працює через long-polling Telegram API.
+
 volumes:
   postgres_data:
