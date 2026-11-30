@@ -3,10 +3,23 @@
 from datetime import date, datetime, timezone
 from decimal import Decimal
 
-from sqlalchemy import BigInteger, Date, DateTime, ForeignKey, Numeric, String, func
+from sqlalchemy import (
+    BigInteger,
+    Date,
+    DateTime,
+    ForeignKey,
+    Integer,
+    Numeric,
+    String,
+    func,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from src.db.base import Base
+
+# Автоінкрементний первинний ключ: на PostgreSQL — BIGINT, на SQLite — INTEGER
+# (SQLite не підтримує автоінкремент для BIGINT, тому використовуємо variant).
+_BIGINT_PK = BigInteger().with_variant(Integer, "sqlite")
 
 
 class Receipt(Base):
@@ -23,7 +36,7 @@ class Receipt(Base):
 
     __tablename__ = "receipts"
 
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    id: Mapped[int] = mapped_column(_BIGINT_PK, primary_key=True, autoincrement=True)
     user_id: Mapped[int] = mapped_column(
         BigInteger,
         ForeignKey("users.telegram_id", ondelete="CASCADE"),
@@ -57,7 +70,7 @@ class Expense(Base):
 
     __tablename__ = "expenses"
 
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    id: Mapped[int] = mapped_column(_BIGINT_PK, primary_key=True, autoincrement=True)
     receipt_id: Mapped[int] = mapped_column(
         BigInteger, ForeignKey("receipts.id", ondelete="CASCADE"), index=True, nullable=False
     )

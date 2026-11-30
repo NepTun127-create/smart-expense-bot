@@ -5,6 +5,7 @@ from typing import Any
 
 from sqlalchemy import BigInteger, DateTime, String
 from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -71,7 +72,16 @@ async def ensure_user_exists(
     else:
         insert_values["full_name"] = "User"
 
-    stmt = pg_insert(User).values(**insert_values)
+    # Вибір діалектної реалізації upsert: PostgreSQL та SQLite мають власні
+    # конструктори ``insert`` з підтримкою ``ON CONFLICT``. Це дозволяє
+    # використовувати ту саму функцію і в production (PostgreSQL), і в тестах
+    # (in-memory SQLite) без зміни бізнес-логіки.
+    insert = (
+        pg_insert
+        if session.get_bind().dialect.name == "postgresql"
+        else sqlite_insert
+    )
+    stmt = insert(User).values(**insert_values)
     if update_set:
         stmt = stmt.on_conflict_do_update(
             index_elements=[User.telegram_id],
