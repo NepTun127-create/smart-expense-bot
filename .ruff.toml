@@ -1,0 +1,7 @@
+# Конфігурація лінтера ruff.
+target-version = "py311"
+line-length = 88
+
+[lint]
+select = ["E", "F", "I", "W"]
+ignore = ["E501"]
