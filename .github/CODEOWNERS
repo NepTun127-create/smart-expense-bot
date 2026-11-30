@@ -1,0 +1,19 @@
+# Власники коду (Code Owners)
+
+# Порядок має значення: останній збіг має найвищий пріоритет.
+# Замініть плейсхолдери на реальні GitHub-юзернейми команди.
+
+# Бекенд та бізнес-логіка
+src/**          @NepTun127-create
+
+# Тести
+tests/**        @NepTun127-create
+
+# Інфраструктура та CI/CD
+.github/**      @NepTun127-create
+Dockerfile      @NepTun127-create
+docker-compose.yml @NepTun127-create
+
+# Документація
+docs/**         @NepTun127-create
+README.md       @NepTun127-create
