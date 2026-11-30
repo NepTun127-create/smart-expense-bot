@@ -234,7 +234,7 @@ async def handle_category_selection(
             description=merchant,
             file_name=file_name,
         )
-    except Exception as exc:  # noqa: BLE001
+    except Exception:  # noqa: BLE001
         if callback.message is not None:
             await callback.message.edit_text(
                 "⚠️ Не вдалося зберегти витрату. Спробуйте ще раз."

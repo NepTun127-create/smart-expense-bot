@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.db.models.receipt import Expense, Receipt
 from src.db.models.user import ensure_user_exists
+from src.utils.helpers import normalize_category
 
 
 class ExpenseService:
@@ -44,6 +45,10 @@ class ExpenseService:
         """
         if amount <= 0:
             raise ValueError("Сума витрати має бути додатною")
+
+        # Нормалізуємо категорію (видаляємо емодзі та зайві пробіли) перед
+        # записом у БД — захист від «брудних» даних на рівні сервісу.
+        category = normalize_category(category) or category
 
         # Гарантуємо наявність користувача, аби уникнути ForeignKeyViolation
         # при створенні чеку (наприклад, якщо користувач не запускав /start).

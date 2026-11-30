@@ -34,7 +34,7 @@ class User(Base):
         nullable=False,
     )
 
-    receipts: Mapped[list["Receipt"]] = relationship(
+    receipts: Mapped[list["Receipt"]] = relationship(  # noqa: F821
         back_populates="user", cascade="all, delete-orphan"
     )
 

@@ -2,7 +2,7 @@
 
 from aiogram import F, Router
 from aiogram.filters import Command
-from aiogram.types import CallbackQuery, Message
+from aiogram.types import CallbackQuery, InlineKeyboardMarkup, Message
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.bot.keyboards.inline import period_keyboard, recent_keyboard
@@ -58,12 +58,13 @@ async def handle_recent_button(message: Message, session: AsyncSession) -> None:
     await _show_recent(message.from_user.id, session, message)
 
 
-async def _show_recent(user_id: int, session: AsyncSession, message: Message) -> None:
-    """Виводить останні витрати та клавіатуру видалення."""
+async def _build_recent(
+    user_id: int, session: AsyncSession
+) -> tuple[str, InlineKeyboardMarkup | None]:
+    """Формує текст списку останніх витрат та клавіатуру видалення."""
     expenses = await AnalyticsService.get_recent(user_id, session)
     if not expenses:
-        await message.answer("Поки що немає витрат. Надішліть чек!")
-        return
+        return "Поки що немає витрат. Надішліть чек!", None
 
     lines = []
     for expense in expenses:
@@ -73,10 +74,13 @@ async def _show_recent(user_id: int, session: AsyncSession, message: Message) ->
             f"{expense.amount:.2f} грн"
         )
     text = "🕓 Останні витрати:\n" + "\n".join(lines)
-    await message.answer(
-        text,
-        reply_markup=recent_keyboard(expenses),
-    )
+    return text, recent_keyboard(expenses)
+
+
+async def _show_recent(user_id: int, session: AsyncSession, message: Message) -> None:
+    """Виводить останні витрати та клавіатуру видалення."""
+    text, keyboard = await _build_recent(user_id, session)
+    await message.answer(text, reply_markup=keyboard)
 
 
 @analytics_router.callback_query(F.data.startswith("del:"))
@@ -98,7 +102,7 @@ async def handle_delete_expense(
         callback.from_user.id, session, expense_id
     )
     await callback.answer("Витрату видалено ✅" if deleted else "Витрату не знайдено")
-    # Для inline-клавіатури callback.message завжди є повноцінним Message.
-    await _show_recent(
-        callback.from_user.id, session, callback.message  # type: ignore[arg-type]
-    )
+    # Оновлюємо оригінальне повідомлення, прибираючи застарілу inline-клавіатуру
+    # (захист від повторного кліку по вже видаленій витраті).
+    text, keyboard = await _build_recent(callback.from_user.id, session)
+    await callback.message.edit_text(text, reply_markup=keyboard)

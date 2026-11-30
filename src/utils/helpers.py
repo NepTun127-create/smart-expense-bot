@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 # Максимально допустима сума, що поміщається у NUMERIC(12, 2):
 # 10 знаків до коми + 2 після коми.
