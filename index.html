@@ -3,133 +3,179 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Дизайн-система та Мапа сайту</title>
+    <title>Smart Expense Bot — Розумний облік витрат у Telegram</title>
     <style>
-        body {
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-            background-color: #f8fafc;
-            color: #1e293b;
-            max-width: 800px;
-            margin: 40px auto;
-            padding: 0 20px;
-            line-height: 1.5;
+        :root {
+            --primary: #4f46e5;
+            --primary-hover: #4338ca;
+            --bg: #f8fafc;
+            --surface: #ffffff;
+            --text-main: #0f172a;
+            --text-muted: #475569;
+            --border: #e2e8f0;
         }
-        h1 { font-size: 32px; font-weight: 700; margin-bottom: 8px; }
-        h2 { font-size: 24px; font-weight: 700; margin-top: 0; border-bottom: 1px solid #e2e8f0; padding-bottom: 10px; }
-        h3 { font-size: 18px; margin-top: 20px; margin-bottom: 10px; }
-        
-        .section {
-            background: #ffffff;
-            border: 1px solid #e2e8f0;
-            border-radius: 12px;
-            padding: 24px;
-            margin-top: 24px;
-            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
-        }
-
-        .sitemap-list {
-            list-style: none;
-            padding: 0;
+        * {
+            box-sizing: border-box;
             margin: 0;
+            padding: 0;
         }
-        .sitemap-list li {
-            margin-bottom: 8px;
+        body {
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            background-color: var(--bg);
+            color: var(--text-main);
+            line-height: 1.6;
         }
-        .sitemap-list a {
-            color: #4f46e5;
-            text-decoration: none;
-            font-weight: 500;
+        .container {
+            max-width: 960px;
+            margin: 0 auto;
+            padding: 40px 20px;
         }
-        .sitemap-list a:hover {
-            text-decoration: underline;
+        header {
+            text-align: center;
+            padding: 60px 20px;
+            background: var(--surface);
+            border-radius: 16px;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.05);
+            margin-bottom: 40px;
         }
-
-        .palette-grid {
-            display: flex;
-            gap: 16px;
-            flex-wrap: wrap;
-        }
-        .color-box {
-            width: 120px;
-            height: 80px;
-            border-radius: 8px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
+        .badge {
+            display: inline-block;
+            background: #e0e7ff;
+            color: var(--primary);
             font-weight: 600;
             font-size: 14px;
+            padding: 6px 14px;
+            border-radius: 20px;
+            margin-bottom: 16px;
+        }
+        h1 {
+            font-size: 38px;
+            margin-bottom: 16px;
+            color: var(--text-main);
+        }
+        .subtitle {
+            font-size: 18px;
+            color: var(--text-muted);
+            max-width: 600px;
+            margin: 0 auto 32px;
+        }
+        .cta-btn {
+            display: inline-block;
+            background-color: var(--primary);
             color: #ffffff;
+            text-decoration: none;
+            font-weight: 600;
+            font-size: 18px;
+            padding: 14px 32px;
+            border-radius: 10px;
+            transition: background 0.2s ease, transform 0.1s ease;
         }
-
-        .btn {
-            background-color: #4f46e5;
-            color: #ffffff;
-            border: none;
-            padding: 10px 20px;
+        .cta-btn:hover {
+            background-color: var(--primary-hover);
+            transform: translateY(-2px);
+        }
+        .features {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+            gap: 24px;
+            margin-bottom: 40px;
+        }
+        .card {
+            background: var(--surface);
+            padding: 28px;
+            border-radius: 12px;
+            border: 1px solid var(--border);
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.03);
+        }
+        .card h3 {
+            font-size: 20px;
+            margin-bottom: 10px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .card p {
+            color: var(--text-muted);
+            font-size: 15px;
+        }
+        .tech-section {
+            background: var(--surface);
+            padding: 32px;
+            border-radius: 12px;
+            border: 1px solid var(--border);
+            text-align: center;
+        }
+        .tech-section h2 {
+            font-size: 24px;
+            margin-bottom: 20px;
+        }
+        .tech-list {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 12px;
+        }
+        .tech-tag {
+            background: var(--bg);
+            border: 1px solid var(--border);
+            padding: 8px 16px;
             border-radius: 8px;
-            font-size: 16px;
-            font-weight: 500;
-            cursor: pointer;
-            margin-right: 8px;
+            font-weight: 600;
+            font-size: 14px;
+            color: var(--text-main);
         }
-        .btn:hover {
-            opacity: 0.9;
-        }
-
-        .input-field {
-            width: 100%;
-            max-width: 300px;
-            padding: 10px 14px;
-            border: 1px solid #cbd5e1;
-            border-radius: 8px;
-            font-size: 16px;
-            box-sizing: border-box;
-        }
-        .input-field:focus {
-            outline: none;
-            border-color: #4f46e5;
+        footer {
+            text-align: center;
+            margin-top: 40px;
+            color: var(--text-muted);
+            font-size: 14px;
         }
     </style>
 </head>
 <body>
 
-    <h1>Дизайн-система (UI Kit) та Мапа сайту (Sitemap)</h1>
-    <p>Цей документ містить архітектуру сторінок та стандартизовані компоненти для стартапу.</p>
+    <div class="container">
+        <header>
+            <span class="badge">Telegram Бот • Фінансовий помічник</span>
+            <h1>Smart Expense Bot</h1>
+            <p class="subtitle">
+                Автоматизуйте облік особистих фінансів без ручного запису. Просто надішліть фото або PDF-чек — бот сам розпізнає суму, магазин та категорію витрат.
+            </p>
+            <a href="https://t.me/smart_expense_bot" target="_blank" class="cta-btn">
+                🚀 Відкрити бота в Telegram
+            </a>
+        </header>
 
-    <div class="section">
-        <h2>🗺️ Sitemap (Мапа сайту)</h2>
-        <ul class="sitemap-list">
-            <li><a href="index.html">Головна сторінка / UI Kit</a></li>
-            <li><a href="login.html">Сторінка авторизації (Login)</a></li>
-            <li><a href="dashboard.html">Особистий кабінет (Dashboard)</a></li>
-        </ul>
-    </div>
+        <section class="features">
+            <div class="card">
+                <h3>📸 Розпізнавання чеків (OCR)</h3>
+                <p>Завантажуйте фотографії паперових чеків або електронні квитанції у форматі PDF — система миттєво витягне дату, суму та назву закладу.</p>
+            </div>
+            <div class="card">
+                <h3>📊 Наочні діаграми витрат</h3>
+                <p>Отримуйте зрозумілу візуальну аналітику за тиждень або місяць у вигляді графіків, щоб бачити, куди йде найбільше коштів.</p>
+            </div>
+            <div class="card">
+                <h3>🗂️ Розумна категоризація</h3>
+                <p>Витрати автоматично розподіляються за категоріями (продукти, транспорт, кафе, розваги) для зручного контролю бюджету.</p>
+            </div>
+        </section>
 
-    <div class="section">
-        <h2>🎨 Кольорова палітра (Color Palette)</h2>
-        <div class="palette-grid">
-            <div class="color-box" style="background-color: #4f46e5;">Primary</div>
-            <div class="color-box" style="background-color: #1e293b; color: #fff;">Text</div>
-            <div class="color-box" style="background-color: #f8fafc; color: #000; border: 1px solid #ccc;">Background</div>
-        </div>
-    </div>
+        <section class="tech-section">
+            <h2>Технології під капотом</h2>
+            <div class="tech-list">
+                <span class="tech-tag">Python</span>
+                <span class="tech-tag">Telegram Bot API</span>
+                <span class="tech-tag">OCR (Розпізнавання тексту)</span>
+                <span class="tech-tag">PDF Parsing</span>
+                <span class="tech-tag">Data Visualization</span>
+                <span class="tech-tag">Docker</span>
+            </div>
+        </section>
 
-    <div class="section">
-        <h2>✍️ Типографіка (Typography)</h2>
-        <h1>Заголовок H1 (32px, Bold)</h1>
-        <h2>Заголовок H2 (24px, Bold)</h2>
-        <p style="font-size: 16px;">Звичайний текст (16px) — використовується для основного контенту інтерфейсу бота та вебсторінок.</p>
-    </div>
-
-    <div class="section">
-        <h2>🧩 Компоненти (Components)</h2>
-        
-        <h3>Кнопки (Buttons)</h3>
-        <button class="btn">Основна кнопка</button>
-        <button class="btn" style="background-color: #64748b;">Другорядна</button>
-
-        <h3>Форми / Інпути (Inputs)</h3>
-        <p><input type="text" class="input-field" placeholder="Введіть суму витрат..."></p>
+        <footer>
+            <p>© 2026 Smart Expense Bot Team. Проєкт розроблено в межах командного спринту.</p>
+        </footer>
     </div>
 
 </body>
