@@ -1,5 +1,6 @@
 """Обробники завантаження фото/PDF чеків, вибору категорії та збереження."""
 
+import asyncio
 from decimal import Decimal
 from html import escape
 from typing import Any
@@ -10,6 +11,7 @@ from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import CallbackQuery, Message
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.bot.event_isolation import receipt_isolation
 from src.bot.keyboards.inline import CATEGORIES, category_keyboard
 from src.db.models.user import ensure_user_exists
 from src.services.expense_service import ExpenseService
@@ -41,6 +43,7 @@ async def handle_add_receipt_prompt(message: Message) -> None:
 @receipts_router.message(F.text == "❌ Скасувати")
 async def handle_cancel(message: Message, state: FSMContext) -> None:
     """Скасовує поточну дію та скидає FSM-стан."""
+    receipt_isolation.cancel_receipt(state.key)
     await state.clear()
     await message.answer("Дію скасовано.")
 
@@ -85,12 +88,16 @@ async def _handle_receipt(
                 username=message.from_user.username, full_name=message.from_user.full_name,
             )
         await message.answer("🔍 Розпізнаю чек, зачекайте..." if is_photo else "🔍 Розпізнаю PDF, зачекайте...")
-        parsed = await OcrService.process_receipt(bot=bot, file_id=file.file_id, is_photo=is_photo)
+        async with receipt_isolation.during_ocr(state.key):
+            parsed = await OcrService.process_receipt(bot=bot, file_id=file.file_id, is_photo=is_photo)
         await _store_parsed_receipt(
             state, message, amount=parsed["amount"], merchant=parsed["merchant"],
             category=parsed["category"], file_id=file.file_id,
             file_name=None if is_photo else file.file_name,
         )
+    except asyncio.CancelledError:
+        # Cancellation handler owns clearing the draft; never erase a later one.
+        return
     except ReceiptInputError as exc:
         await state.clear()
         await message.answer(f"⚠️ {escape(str(exc))}")
