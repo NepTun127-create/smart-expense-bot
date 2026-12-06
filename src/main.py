@@ -6,7 +6,7 @@ import logging
 from aiogram import Bot, Dispatcher
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
-from aiogram.fsm.storage.memory import MemoryStorage
+from aiogram.fsm.storage.memory import MemoryStorage, SimpleEventIsolation
 
 from src.bot.handlers.analytics import analytics_router
 from src.bot.handlers.receipts import receipts_router
@@ -34,7 +34,9 @@ async def main() -> None:
         token=settings.bot_token,
         default=DefaultBotProperties(parse_mode=ParseMode.HTML),
     )
-    dispatcher = Dispatcher(storage=MemoryStorage())
+    dispatcher = Dispatcher(
+        storage=MemoryStorage(), events_isolation=SimpleEventIsolation()
+    )
 
     # Підключення middleware для ін'єкції сесії БД у хендлери.
     dispatcher.update.middleware(DbSessionMiddleware(async_session_maker))
