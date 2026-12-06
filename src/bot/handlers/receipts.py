@@ -23,6 +23,7 @@ _PDF_TYPES = {"application/pdf"}
 class ReceiptFSM(StatesGroup):
     """Стани обробки чека."""
 
+    processing = State()
     waiting_for_category = State()
     waiting_for_manual_amount = State()
     waiting_for_confirm = State()
@@ -48,6 +49,9 @@ async def handle_photo_receipt(
     message: Message, state: FSMContext, bot: Bot, session: AsyncSession
 ) -> None:
     """Обробляє надіслану фотографію чека."""
+    if not await _begin_receipt(message, state):
+        return
+
     if message.from_user is not None:
         await ensure_user_exists(
             session,
@@ -91,6 +95,9 @@ async def handle_document_receipt(
         await message.answer("⚠️ Будь ласка, надішліть PDF-файл.")
         return
 
+    if not await _begin_receipt(message, state):
+        return
+
     file_id: str = message.document.file_id
     await message.answer("🔍 Розпізнаю PDF, зачекайте...")
 
@@ -106,6 +113,18 @@ async def handle_document_receipt(
         file_id=file_id,
         file_name=message.document.file_name,
     )
+
+
+async def _begin_receipt(message: Message, state: FSMContext) -> bool:
+    """Зберігає відкриту картку; другий чек не запускає нове розпізнавання."""
+    if await state.get_state() is not None:
+        await message.answer(
+            "Спочатку завершіть поточний чек або натисніть «❌ Скасувати», "
+            "а потім надішліть наступний."
+        )
+        return False
+    await state.set_state(ReceiptFSM.processing)
+    return True
 
 
 async def _store_parsed_receipt(
