@@ -65,7 +65,7 @@ async def ensure_user_exists(
         insert_values["username"] = username
         update_set["username"] = username
 
-    name: str | None = full_name.strip() if full_name else None
+    name: str | None = full_name.strip()[:128] if full_name else None
     if name is not None:
         insert_values["full_name"] = name
         update_set["full_name"] = name
