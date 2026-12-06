@@ -1,5 +1,7 @@
 """Обробники статистики, періодів, останніх витрат та видалення."""
 
+from html import escape
+
 from aiogram import F, Router
 from aiogram.filters import Command
 from aiogram.types import CallbackQuery, InlineKeyboardMarkup, Message
@@ -70,7 +72,7 @@ async def _build_recent(
     for expense in expenses:
         date = expense.expense_date.strftime("%d.%m.%Y")
         lines.append(
-            f"#{expense.id} · {date} · {expense.category} · "
+            f"#{expense.id} · {date} · {escape(expense.category)} · "
             f"{expense.amount:.2f} грн"
         )
     text = "🕓 Останні витрати:\n" + "\n".join(lines)

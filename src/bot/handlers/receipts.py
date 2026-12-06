@@ -1,6 +1,7 @@
 """Обробники завантаження фото/PDF чеків, вибору категорії та збереження."""
 
 from decimal import Decimal
+from html import escape
 from typing import Any
 
 from aiogram import Bot, F, Router
@@ -9,10 +10,10 @@ from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import CallbackQuery, Message
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.bot.keyboards.inline import category_keyboard
+from src.bot.keyboards.inline import CATEGORIES, category_keyboard
 from src.db.models.user import ensure_user_exists
 from src.services.expense_service import ExpenseService
-from src.services.ocr_service import OcrService
+from src.services.ocr_service import MAX_RECEIPT_BYTES, OcrService, ReceiptInputError
 from src.utils.helpers import normalize_category, validate_manual_amount
 
 receipts_router = Router(name="receipts")
@@ -49,32 +50,7 @@ async def handle_photo_receipt(
     message: Message, state: FSMContext, bot: Bot, session: AsyncSession
 ) -> None:
     """Обробляє надіслану фотографію чека."""
-    if not await _begin_receipt(message, state):
-        return
-
-    if message.from_user is not None:
-        await ensure_user_exists(
-            session,
-            telegram_id=message.from_user.id,
-            username=message.from_user.username,
-            full_name=message.from_user.full_name,
-        )
-
-    file_id: str = message.photo[-1].file_id
-    await message.answer("🔍 Розпізнаю чек, зачекайте...")
-
-    parsed = await OcrService.process_receipt(
-        bot=bot, file_id=file_id, is_photo=True
-    )
-    await _store_parsed_receipt(
-        state,
-        message,
-        amount=parsed["amount"],
-        merchant=parsed["merchant"],
-        category=parsed["category"],
-        file_id=file_id,
-        file_name=None,
-    )
+    await _handle_receipt(message, state, bot, session, is_photo=True)
 
 
 @receipts_router.message(F.document)
@@ -82,37 +58,46 @@ async def handle_document_receipt(
     message: Message, state: FSMContext, bot: Bot, session: AsyncSession
 ) -> None:
     """Обробляє надісланий PDF-документ чека."""
-    if message.from_user is not None:
-        await ensure_user_exists(
-            session,
-            telegram_id=message.from_user.id,
-            username=message.from_user.username,
-            full_name=message.from_user.full_name,
-        )
-
     mime_type: str = message.document.mime_type or ""
     if mime_type not in _PDF_TYPES:
         await message.answer("⚠️ Будь ласка, надішліть PDF-файл.")
         return
 
+    await _handle_receipt(message, state, bot, session, is_photo=False)
+
+
+async def _handle_receipt(
+    message: Message, state: FSMContext, bot: Bot, session: AsyncSession, *, is_photo: bool
+) -> None:
+    file = message.photo[-1] if is_photo else message.document
+    size = getattr(file, "file_size", None)
+    if isinstance(size, int) and (size == 0 or size > MAX_RECEIPT_BYTES):
+        await message.answer(
+            "⚠️ Файл порожній або завеликий. Максимум — 10 МіБ (10 485 760 байт)."
+        )
+        return
     if not await _begin_receipt(message, state):
         return
-
-    file_id: str = message.document.file_id
-    await message.answer("🔍 Розпізнаю PDF, зачекайте...")
-
-    parsed = await OcrService.process_receipt(
-        bot=bot, file_id=file_id, is_photo=False
-    )
-    await _store_parsed_receipt(
-        state,
-        message,
-        amount=parsed["amount"],
-        merchant=parsed["merchant"],
-        category=parsed["category"],
-        file_id=file_id,
-        file_name=message.document.file_name,
-    )
+    try:
+        if message.from_user is not None:
+            await ensure_user_exists(
+                session, telegram_id=message.from_user.id,
+                username=message.from_user.username, full_name=message.from_user.full_name,
+            )
+        await message.answer("🔍 Розпізнаю чек, зачекайте..." if is_photo else "🔍 Розпізнаю PDF, зачекайте...")
+        parsed = await OcrService.process_receipt(bot=bot, file_id=file.file_id, is_photo=is_photo)
+        await _store_parsed_receipt(
+            state, message, amount=parsed["amount"], merchant=parsed["merchant"],
+            category=parsed["category"], file_id=file.file_id,
+            file_name=None if is_photo else file.file_name,
+        )
+    except ReceiptInputError as exc:
+        await state.clear()
+        await message.answer(f"⚠️ {escape(str(exc))}")
+    except Exception:  # noqa: BLE001 — release the claimed FSM state on failure
+        await session.rollback()
+        await state.clear()
+        await message.answer("⚠️ Не вдалося обробити чек. Спробуйте надіслати його ще раз.")
 
 
 async def _begin_receipt(message: Message, state: FSMContext) -> bool:
@@ -159,17 +144,23 @@ async def _store_parsed_receipt(
         return
 
     await state.set_state(ReceiptFSM.waiting_for_confirm)
-    await message.answer(
+    card = await message.answer(
         f"🔍 Розпізнано:\n"
         f"• 💰 Сума: {amount:.2f} грн\n"
-        f"• 🏪 Магазин: {merchant or 'Не вказано'}\n"
-        f"• 🗂 Категорія: {category or 'Не визначено'}\n\n"
+        f"• 🏪 Магазин: {escape(merchant or 'Не вказано')}\n"
+        f"• 🗂 Категорія: {escape(category or 'Не визначено')}\n\n"
         "Оберіть категорію для збереження або змініть суму:",
         reply_markup=category_keyboard(),
     )
+    await state.update_data(card_message_id=card.message_id)
 
 
-@receipts_router.message(ReceiptFSM.waiting_for_manual_amount)
+@receipts_router.message(
+    ReceiptFSM.waiting_for_manual_amount,
+    F.text,
+    ~F.text.startswith("/"),
+    ~F.text.in_({"📊 Статистика", "🕓 Останні витрати"}),
+)
 async def handle_manual_amount(message: Message, state: FSMContext) -> None:
     """Обробляє ручне введення суми після невдалого OCR або зміни суми."""
     validation = validate_manual_amount(message.text or "")
@@ -182,10 +173,23 @@ async def handle_manual_amount(message: Message, state: FSMContext) -> None:
 
     await state.update_data(amount=validation.amount)
     await state.set_state(ReceiptFSM.waiting_for_confirm)
-    await message.answer(
+    card = await message.answer(
         f"Сума: {validation.amount:.2f} грн. Оберіть категорію витрати:",
         reply_markup=category_keyboard(),
     )
+    await state.update_data(card_message_id=card.message_id)
+
+
+async def _current_card(callback: CallbackQuery, state: FSMContext, *, allow_manual: bool = False) -> bool:
+    current = await state.get_state()
+    allowed = {ReceiptFSM.waiting_for_confirm.state}
+    if allow_manual:
+        allowed.add(ReceiptFSM.waiting_for_manual_amount.state)
+    data = await state.get_data()
+    if current not in allowed or callback.message is None or data.get("card_message_id") != callback.message.message_id:
+        await callback.answer("Ця картка вже неактивна. Скористайтеся поточним чеком.")
+        return False
+    return True
 
 
 @receipts_router.callback_query(F.data == "confirm:change")
@@ -193,6 +197,8 @@ async def handle_change_amount(
     callback: CallbackQuery, state: FSMContext
 ) -> None:
     """Переводить користувача у ручне введення суми (зміна розпізнаної)."""
+    if not await _current_card(callback, state):
+        return
     await callback.answer()
     await state.set_state(ReceiptFSM.waiting_for_manual_amount)
     if callback.message is not None:
@@ -206,6 +212,8 @@ async def handle_confirm_cancel(
     callback: CallbackQuery, state: FSMContext
 ) -> None:
     """Скасовує збереження чека та скидає стан."""
+    if not await _current_card(callback, state, allow_manual=True):
+        return
     await callback.answer()
     await state.clear()
     if callback.message is not None:
@@ -220,19 +228,17 @@ async def handle_category_selection(
 ) -> None:
     """Обробляє вибір категорії та зберігає витрату (ідемпотентно).
 
-    Порядок для захисту від подвійного кліку:
-      1) ``callback.answer()`` — миттєва відповідь Telegram;
-      2) перевірка стану — якщо вже не ``waiting_for_confirm``, ігноруємо;
-      3) читання даних і скидання стану *до* запису в БД.
+    Прив'язує callback до поточної картки, блокує кнопки під час запису,
+    очищає чернетку після commit та відновлює її після помилки БД.
     """
+    if not await _current_card(callback, state):
+        return
     await callback.answer()
-
-    current = await state.get_state()
-    if current != ReceiptFSM.waiting_for_confirm:
-        return  # дубль кліку або застарілий callback
 
     raw_category: str = callback.data.split(":", maxsplit=1)[1]
     category: str = normalize_category(raw_category) or raw_category
+    if category not in CATEGORIES:
+        return
 
     data: dict[str, Any] = await state.get_data()
     amount: Decimal = data.get("amount", Decimal("0.00"))
@@ -240,8 +246,8 @@ async def handle_category_selection(
     file_id: str = data.get("file_id", "")
     file_name: str | None = data.get("file_name")
 
-    # Скидаємо стан *до* запису в БД, щоб повторний клік не створив дублікат.
-    await state.clear()
+    # Події одного користувача серіалізовані; під час запису кнопки неактивні.
+    await state.set_state(ReceiptFSM.processing)
 
     try:
         await ExpenseService.create_expense(
@@ -254,12 +260,17 @@ async def handle_category_selection(
             file_name=file_name,
         )
     except Exception:  # noqa: BLE001
+        await session.rollback()
+        await state.set_data(data)
+        await state.set_state(ReceiptFSM.waiting_for_confirm)
         if callback.message is not None:
             await callback.message.edit_text(
-                "⚠️ Не вдалося зберегти витрату. Спробуйте ще раз."
+                "⚠️ Не вдалося зберегти витрату. Чернетку збережено. Оберіть категорію ще раз.",
+                reply_markup=category_keyboard(),
             )
         return
 
+    await state.clear()
     if callback.message is not None:
         await callback.message.edit_text(
             f"✅ Збережено: {amount:.2f} грн (Категорія: {category})"
