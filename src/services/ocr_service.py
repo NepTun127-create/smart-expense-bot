@@ -4,11 +4,12 @@
 (``amount=0.00``), щоб хендлер запропонував ручне введення.
 """
 
+import asyncio
 import base64
 import io
 import json
 import logging
-from decimal import Decimal, InvalidOperation
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Any, TypedDict
 
 import pdfplumber
@@ -16,14 +17,22 @@ from aiogram import Bot
 from json_repair import repair_json
 from openai import AsyncOpenAI
 from pdf2image import convert_from_bytes
+from pdfminer.pdfdocument import PDFPasswordIncorrect
 from PIL import Image
 
 from src.config import get_settings
+from src.utils.helpers import MAX_AMOUNT
 
 logger = logging.getLogger(__name__)
 
 # Максимальна довжина сторони зображення (px) для захисту від OOM.
 _MAX_IMAGE_SIDE = 3000
+MAX_RECEIPT_BYTES = 10 * 1024 * 1024
+_OCR_TIMEOUT_SECONDS = 25
+
+
+class ReceiptInputError(ValueError):
+    """Непідтримуваний або пошкоджений чек; повідомлення безпечне для UI."""
 
 # Системний промпт для Vision-LLM моделі.
 _SYSTEM_PROMPT = (
@@ -72,6 +81,8 @@ class OcrService:
             cls._client = AsyncOpenAI(
                 api_key=settings.openrouter_api_key,
                 base_url=settings.openrouter_base_url,
+                timeout=20,
+                max_retries=0,
             )
         return cls._client
 
@@ -92,34 +103,32 @@ class OcrService:
         Returns:
             ReceiptParseResult: Розпізнані сума, магазин та категорія.
         """
-        settings = get_settings()
-        if not settings.openrouter_api_key:
-            logger.warning("OpenRouter API-ключ відсутній — повертаю fallback.")
+        try:
+            return await asyncio.wait_for(
+                cls._process_content(bot, file_id, is_photo),
+                timeout=_OCR_TIMEOUT_SECONDS,
+            )
+        except TimeoutError:
+            logger.warning("Перевищено загальний час OCR — ручне введення.")
             return cls._fallback()
+
+    @classmethod
+    async def _process_content(
+        cls, bot: Bot, file_id: str, is_photo: bool
+    ) -> ReceiptParseResult:
+        """Завантажує й перевіряє файл у межах спільного тайм-ауту."""
 
         try:
             raw_bytes = await cls._download_file(bot, file_id)
         except Exception as exc:  # noqa: BLE001
-            logger.error("Не вдалося завантажити файл %s: %s", file_id, exc)
+            logger.error("Не вдалося завантажити чек: %s", type(exc).__name__)
             return cls._fallback()
 
-        text: str | None = None
-        image_data_url: str | None = None
-
-        if is_photo:
-            image_data_url = cls._bytes_to_jpeg_data_url(raw_bytes)
-        else:
-            text = cls._extract_pdf_text(raw_bytes)
-            if not text:
-                logger.info("PDF без текстового шару — конвертую у зображення.")
-                try:
-                    jpeg_bytes = cls._pdf_first_page_to_jpeg(raw_bytes)
-                    image_data_url = cls._bytes_to_jpeg_data_url(jpeg_bytes)
-                except Exception as exc:  # noqa: BLE001
-                    logger.error("Не вдалося конвертувати PDF: %s", exc)
-
-        if image_data_url is None and text is None:
-            logger.warning("Не вдалося видобути контент із чека.")
+        text, image_data_url = await asyncio.to_thread(
+            cls._prepare_content, raw_bytes, is_photo
+        )
+        if not get_settings().openrouter_api_key:
+            logger.warning("OpenRouter API-ключ відсутній — ручне введення.")
             return cls._fallback()
 
         try:
@@ -128,10 +137,32 @@ class OcrService:
                 image_data_url=image_data_url,
             )
         except Exception as exc:  # noqa: BLE001
-            logger.error("Помилка OpenRouter/LLM: %s", exc)
+            logger.error("Помилка OpenRouter/LLM: %s", type(exc).__name__)
             return cls._fallback()
 
         return cls._parse_response(raw_response)
+
+    @classmethod
+    def _prepare_content(cls, data: bytes, is_photo: bool) -> tuple[str | None, str | None]:
+        """Валідація фактичних байтів до звернення до зовнішньої моделі."""
+        if not data:
+            raise ReceiptInputError("Файл порожній. Надішліть фото або PDF чека.")
+        if len(data) > MAX_RECEIPT_BYTES:
+            raise ReceiptInputError("Файл завеликий. Максимальний розмір — 10 МіБ (10 485 760 байт).")
+        try:
+            if is_photo:
+                return None, cls._bytes_to_jpeg_data_url(data)
+            text = cls._extract_pdf_text(data)
+            if text:
+                return text, None
+            jpeg = cls._pdf_first_page_to_jpeg(data)
+            return None, cls._bytes_to_jpeg_data_url(jpeg)
+        except ReceiptInputError:
+            raise
+        except PDFPasswordIncorrect:
+            raise ReceiptInputError("PDF захищений паролем. Надішліть файл без пароля.") from None
+        except Exception:  # noqa: BLE001 — parser exceptions differ by format
+            raise ReceiptInputError("Файл пошкоджений або має непідтримуваний формат. Надішліть інший чек.") from None
 
     # ------------------------------------------------------------------
     # Внутрішні допоміжні методи
@@ -167,6 +198,10 @@ class OcrService:
             str: Об'єднаний текст (порожній рядок для сканованих PDF).
         """
         with pdfplumber.open(io.BytesIO(data)) as pdf:
+            if pdf.doc.encryption is not None:
+                raise ReceiptInputError("PDF захищений паролем. Надішліть файл без пароля.")
+            if len(pdf.pages) != 1:
+                raise ReceiptInputError("Потрібен PDF з однією сторінкою — один чек на файл.")
             pages_text = [page.extract_text() or "" for page in pdf.pages]
         return "\n".join(pages_text).strip()
 
@@ -183,7 +218,10 @@ class OcrService:
         Raises:
             ValueError: Якщо PDF не містить жодної сторінки.
         """
-        images = convert_from_bytes(data, first_page=1, last_page=1, dpi=120)
+        images = convert_from_bytes(
+            data, first_page=1, last_page=1, dpi=120,
+            size=_MAX_IMAGE_SIDE, timeout=15, thread_count=1,
+        )
         if not images:
             raise ValueError("PDF не містить жодної сторінки")
         image = images[0].convert("RGB")
@@ -286,7 +324,7 @@ class OcrService:
         return {
             "amount": _to_decimal(data.get("amount")),
             "merchant": _clean_str(data.get("merchant")),
-            "category": _clean_str(data.get("category")),
+            "category": _clean_str(data.get("category"), limit=64),
         }
 
     @staticmethod
@@ -311,12 +349,15 @@ def _to_decimal(value: Any) -> Decimal:
     if value is None:
         return Decimal("0.00")
     try:
-        return Decimal(str(value)).quantize(Decimal("0.01"))
+        amount = Decimal(str(value))
+        if not amount.is_finite() or amount <= 0 or amount > MAX_AMOUNT:
+            return Decimal("0.00")
+        return amount.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
     except (InvalidOperation, ValueError):
         return Decimal("0.00")
 
 
-def _clean_str(value: Any) -> str | None:
+def _clean_str(value: Any, limit: int = 512) -> str | None:
     """Нормалізує рядкове значення з відповіді LLM.
 
     Args:
@@ -328,4 +369,4 @@ def _clean_str(value: Any) -> str | None:
     if value is None:
         return None
     text = str(value).strip()
-    return text if text else None
+    return text[:limit] if text else None

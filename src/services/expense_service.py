@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.db.models.receipt import Expense, Receipt
 from src.db.models.user import ensure_user_exists
-from src.utils.helpers import normalize_category
+from src.utils.helpers import MAX_AMOUNT, normalize_category
 
 
 class ExpenseService:
@@ -43,18 +43,20 @@ class ExpenseService:
         Raises:
             ValueError: Якщо сума менша або дорівнює нулю.
         """
-        if amount <= 0:
-            raise ValueError("Сума витрати має бути додатною")
+        if not amount.is_finite() or amount <= 0 or amount > MAX_AMOUNT:
+            raise ValueError("Сума витрати має бути додатною та не перевищувати 9999999999.99")
 
         # Нормалізуємо категорію (видаляємо емодзі та зайві пробіли) перед
         # записом у БД — захист від «брудних» даних на рівні сервісу.
         category = normalize_category(category) or category
+        if not category or len(category) > 64:
+            raise ValueError("Некоректна категорія витрати")
 
         # Гарантуємо наявність користувача, аби уникнути ForeignKeyViolation
         # при створенні чеку (наприклад, якщо користувач не запускав /start).
         await ensure_user_exists(session, user_id)
 
-        receipt = Receipt(user_id=user_id, file_id=file_id, file_name=file_name)
+        receipt = Receipt(user_id=user_id, file_id=file_id, file_name=file_name[:256] if file_name else None)
         session.add(receipt)
         await session.flush()  # Отримуємо receipt.id до створення витрати.
 
@@ -62,7 +64,7 @@ class ExpenseService:
             receipt_id=receipt.id,
             amount=amount,
             category=category,
-            description=description,
+            description=description[:512] if description else None,
         )
         if expense_date is not None:
             expense.expense_date = expense_date
