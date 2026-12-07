@@ -2,18 +2,109 @@
 <html lang="uk">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Особистий кабінет</title>
     <style>
-        body { font-family: sans-serif; padding: 40px; background: #f8fafc; }
-        .card { background: white; padding: 20px; border-radius: 8px; margin-bottom: 20px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
-        a { color: #4f46e5; text-decoration: none; }
+        body {
+            font-family: sans-serif;
+            padding: 40px 16px;
+            background: #f8fafc;
+            color: #0f172a;
+            max-width: 720px;
+            margin: auto;
+        }
+        .topbar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            flex-wrap: wrap;
+            margin-bottom: 20px;
+        }
+        h1 {
+            margin: 0;
+            font-size: 24px;
+        }
+        .user-info {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+        .logout-btn {
+            background: #ef4444;
+            color: white;
+            border: none;
+            padding: 8px 14px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 600;
+        }
+        .logout-btn:hover {
+            background: #dc2626;
+        }
+        .card {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+        }
+        .muted {
+            color: #475569;
+            font-size: 14px;
+            margin-top: 6px;
+        }
+        a {
+            color: #4f46e5;
+            text-decoration: none;
+            font-weight: 500;
+        }
+        a:hover {
+            text-decoration: underline;
+        }
     </style>
 </head>
 <body>
-    <h1>Особистий кабінет (Dashboard)</h1>
-    <div class="card">
-        <p>Вітаємо у вашому профілі управління витратами!</p>
+    <div class="topbar">
+        <h1>Особистий кабінет (Dashboard)</h1>
+        <div class="user-info">
+            <span id="userLabel"></span>
+            <button type="button" id="logoutBtn" class="logout-btn">Вийти</button>
+        </div>
     </div>
+
+    <div class="card">
+        <p id="welcomeText">Вітаємо у вашому профілі управління витратами!</p>
+        <p class="muted">Демо-режим прототипу: дані сесії зберігаються локально у браузері без передачі паролів у сесію.</p>
+    </div>
+
     <a href="index.html">← Назад до UI Kit / Sitemap</a>
+
+    <script>
+        const rawUser = localStorage.getItem('current_user');
+        const userLabel = document.getElementById('userLabel');
+        const welcomeText = document.getElementById('welcomeText');
+        const logoutBtn = document.getElementById('logoutBtn');
+
+        if (!rawUser) {
+            window.location.href = 'login.html';
+        } else {
+            try {
+                const user = JSON.parse(rawUser);
+                const displayName = user.name || user.login || 'Користувач';
+                userLabel.textContent = displayName + (user.login ? ` (${user.login})` : '');
+                welcomeText.textContent = `Вітаємо, ${displayName}! Це ваш профіль управління витратами.`;
+            } catch {
+                localStorage.removeItem('current_user');
+                window.location.href = 'login.html';
+            }
+        }
+
+        logoutBtn.addEventListener('click', () => {
+            localStorage.removeItem('current_user');
+            window.location.href = 'login.html';
+        });
+    </script>
 </body>
 </html>
