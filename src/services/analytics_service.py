@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
+from html import escape
 from typing import Literal
 
 import matplotlib
@@ -67,7 +68,7 @@ class AnalyticsService:
 
         grand = sum((total for _, total in totals), Decimal("0.00"))
         lines = [
-            f"{normalize_category(cat) or cat}: {total:.2f} грн "
+            f"{escape(normalize_category(cat) or cat)}: {total:.2f} грн "
             f"({(total / grand * 100):.1f}%)"
             for cat, total in totals
         ]

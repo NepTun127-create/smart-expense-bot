@@ -1,5 +1,7 @@
 """Обробники команд /start та /help."""
 
+from html import escape
+
 from aiogram import Router
 from aiogram.filters import Command, CommandStart
 from aiogram.types import Message
@@ -31,7 +33,7 @@ async def cmd_start(message: Message, session: AsyncSession) -> None:
         )
 
     await message.answer(
-        f"Вітаю, {name}! 👋\n"
+        f"Вітаю, {escape(name)}! 👋\n"
         "Я допоможу відстежувати витрати.\n"
         "Надішліть фото або PDF чека, і я розпізнаю суми автоматично.",
         reply_markup=main_menu_keyboard(),
