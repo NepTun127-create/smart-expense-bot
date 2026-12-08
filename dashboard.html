@@ -2,18 +2,261 @@
 <html lang="uk">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Особистий кабінет</title>
     <style>
-        body { font-family: sans-serif; padding: 40px; background: #f8fafc; }
-        .card { background: white; padding: 20px; border-radius: 8px; margin-bottom: 20px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
-        a { color: #4f46e5; text-decoration: none; }
+        * {
+            box-sizing: border-box;
+        }
+        body {
+            font-family: sans-serif;
+            padding: 40px 16px;
+            background: #f8fafc;
+            color: #0f172a;
+            max-width: 720px;
+            margin: auto;
+        }
+        .topbar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            flex-wrap: wrap;
+            margin-bottom: 20px;
+        }
+        h1 {
+            margin: 0;
+            font-size: 24px;
+            min-width: 0;
+            overflow-wrap: anywhere;
+        }
+        .user-info {
+            display: flex;
+            align-items: center;
+            justify-content: flex-end;
+            gap: 12px;
+            flex-wrap: wrap;
+            min-width: 0;
+            max-width: 100%;
+        }
+        #userLabel {
+            min-width: 0;
+            max-width: 100%;
+            overflow-wrap: anywhere;
+            word-break: break-word;
+            font-weight: 500;
+        }
+        .logout-btn {
+            background: #ef4444;
+            color: white;
+            border: none;
+            padding: 8px 14px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 600;
+            flex-shrink: 0;
+        }
+        .logout-btn:hover:not(:disabled) {
+            background: #dc2626;
+        }
+        .logout-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+        .card {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+            overflow-wrap: anywhere;
+        }
+        .muted {
+            color: #475569;
+            font-size: 14px;
+            margin-top: 6px;
+        }
+        .error-banner {
+            display: none;
+            background: #fef2f2;
+            color: #991b1b;
+            border: 1px solid #fecaca;
+            padding: 12px 16px;
+            border-radius: 8px;
+            margin-bottom: 16px;
+            font-size: 14px;
+        }
+        a {
+            color: #4f46e5;
+            text-decoration: none;
+            font-weight: 500;
+        }
+        a:hover {
+            text-decoration: underline;
+        }
     </style>
 </head>
 <body>
-    <h1>Особистий кабінет (Dashboard)</h1>
-    <div class="card">
-        <p>Вітаємо у вашому профілі управління витратами!</p>
+    <div id="errorBanner" class="error-banner" role="alert"></div>
+
+    <div id="topbar" class="topbar">
+        <h1>Особистий кабінет (Dashboard)</h1>
+        <div id="userInfo" class="user-info">
+            <span id="userLabel"></span>
+            <button type="button" id="logoutBtn" class="logout-btn">Вийти</button>
+        </div>
     </div>
+
+    <div id="mainCard" class="card">
+        <p id="welcomeText">Вітаємо у вашому профілі управління витратами!</p>
+        <p class="muted">Локальний демо-режим: у сесії зберігаються лише ім'я та логін у <code>localStorage</code> без пароля.</p>
+    </div>
+
     <a href="index.html">← Назад до UI Kit / Sitemap</a>
+
+    <script>
+        const SESSION_KEY = 'current_user';
+        const topbar = document.getElementById('topbar');
+        const userInfo = document.getElementById('userInfo');
+        const userLabel = document.getElementById('userLabel');
+        const welcomeText = document.getElementById('welcomeText');
+        const logoutBtn = document.getElementById('logoutBtn');
+        const errorBanner = document.getElementById('errorBanner');
+        const mainCard = document.getElementById('mainCard');
+
+        let activeSession = null;
+
+        function showStorageUnavailable() {
+            activeSession = null;
+            userInfo.style.display = 'none';
+            logoutBtn.disabled = true;
+            mainCard.style.display = 'none';
+            errorBanner.style.display = 'block';
+            errorBanner.innerHTML = 'Локальне сховище браузера недоступне або заблоковане. Перейдіть на <a href="login.html">сторінку входу</a>.';
+            try {
+                window.location.replace('login.html');
+            } catch {
+                window.location.href = 'login.html';
+            }
+        }
+
+        function readSession() {
+            let raw;
+            try {
+                raw = window.localStorage.getItem(SESSION_KEY);
+            } catch {
+                return { storageAvailable: false, user: null };
+            }
+
+            if (!raw) {
+                return { storageAvailable: true, user: null };
+            }
+
+            try {
+                const parsed = JSON.parse(raw);
+                if (!parsed || typeof parsed !== 'object') {
+                    window.localStorage.removeItem(SESSION_KEY);
+                    return { storageAvailable: true, user: null };
+                }
+
+                // Очищаємо пароль, якщо він раніше потрапив до об'єкта сесії
+                const sanitizedUser = {
+                    name: typeof parsed.name === 'string' ? parsed.name : '',
+                    login: typeof parsed.login === 'string' ? parsed.login : ''
+                };
+
+                if (!sanitizedUser.name && !sanitizedUser.login) {
+                    window.localStorage.removeItem(SESSION_KEY);
+                    return { storageAvailable: true, user: null };
+                }
+
+                if ('password' in parsed) {
+                    window.localStorage.setItem(SESSION_KEY, JSON.stringify(sanitizedUser));
+                }
+
+                return { storageAvailable: true, user: sanitizedUser };
+            } catch {
+                try {
+                    window.localStorage.removeItem(SESSION_KEY);
+                } catch {
+                    return { storageAvailable: false, user: null };
+                }
+                return { storageAvailable: true, user: null };
+            }
+        }
+
+        function clearSessionAndRedirect() {
+            activeSession = null;
+            logoutBtn.disabled = true;
+            try {
+                window.localStorage.removeItem(SESSION_KEY);
+            } catch {
+                // Навіть якщо сховище недоступне, перенаправляємо на сторінку входу
+            }
+            try {
+                window.location.replace('login.html');
+            } catch {
+                window.location.href = 'login.html';
+            }
+        }
+
+        function syncDashboardState() {
+            const state = readSession();
+            if (!state.storageAvailable) {
+                showStorageUnavailable();
+                return false;
+            }
+
+            if (!state.user) {
+                activeSession = null;
+                userInfo.style.display = 'none';
+                logoutBtn.disabled = true;
+                try {
+                    window.location.replace('login.html');
+                } catch {
+                    window.location.href = 'login.html';
+                }
+                return false;
+            }
+
+            errorBanner.style.display = 'none';
+            topbar.style.display = 'flex';
+            userInfo.style.display = 'flex';
+            mainCard.style.display = 'block';
+            logoutBtn.disabled = false;
+
+            activeSession = state.user;
+            const displayName = state.user.name || state.user.login || 'Користувач';
+            userLabel.textContent = displayName + (state.user.login ? ` (${state.user.login})` : '');
+            welcomeText.textContent = `Вітаємо, ${displayName}! Це ваш профіль управління витратами.`;
+            return true;
+        }
+
+        logoutBtn.addEventListener('click', () => {
+            const latest = readSession();
+            if (!latest.storageAvailable) {
+                showStorageUnavailable();
+                return;
+            }
+            if (!latest.user || !activeSession || latest.user.login !== activeSession.login) {
+                syncDashboardState();
+                return;
+            }
+            clearSessionAndRedirect();
+        });
+
+        window.addEventListener('pageshow', () => {
+            syncDashboardState();
+        });
+
+        window.addEventListener('storage', (event) => {
+            if (event.key === SESSION_KEY || event.key === null) {
+                syncDashboardState();
+            }
+        });
+
+        syncDashboardState();
+    </script>
 </body>
 </html>
